@@ -27,7 +27,6 @@ jobs:
             echo "AURORA_BOOTSTRAP_ADMIN_NAME=Live Admin"
             echo "AURORA_BOOTSTRAP_ADMIN_TENANT=Aurora Live"
           } > .env
-          echo "::add-mask::$PW"
           echo "ADMIN_PW=$PW" >> "$GITHUB_ENV"
       - name: Start stack
         run: docker compose up -d --build postgres redis api web admin
