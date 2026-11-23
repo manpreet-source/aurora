@@ -1,0 +1,69 @@
+name: live-demo
+# Runs the whole stack (Postgres+pgvector, Redis, API, web, admin) on a GitHub-hosted runner and publishes it through a
+# Cloudflare quick tunnel (random https URL, no account). Throwaway: random secrets and admin password generated per run,
+# no external services, ends by itself when the time is up. Start it manually (workflow_dispatch).
+on:
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: "How long to keep the demo up (max 330)"
+        default: "180"
+permissions:
+  contents: read
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    steps:
+      - uses: actions/checkout@v4
+      - name: Write throwaway .env
+        run: |
+          PW="Aa1-$(openssl rand -hex 10)"
+          {
+            echo "POSTGRES_PASSWORD=$(openssl rand -hex 16)"
+            echo "AURORA_SECRET_KEY=$(openssl rand -hex 32)"
+            echo "AURORA_BOOTSTRAP_ADMIN_EMAIL=admin@example.com"
+            echo "AURORA_BOOTSTRAP_ADMIN_PASSWORD=$PW"
+            echo "AURORA_BOOTSTRAP_ADMIN_NAME=Live Admin"
+            echo "AURORA_BOOTSTRAP_ADMIN_TENANT=Aurora Live"
+          } > .env
+          echo "::add-mask::$PW"
+          echo "ADMIN_PW=$PW" >> "$GITHUB_ENV"
+      - name: Start stack
+        run: docker compose up -d --build postgres redis api web admin
+      - name: Wait for API and web
+        run: |
+          for i in $(seq 1 90); do
+            curl -fs http://127.0.0.1:8000/healthz >/dev/null && curl -fs -o /dev/null http://127.0.0.1:3000/login && exit 0
+            sleep 5
+          done
+          docker compose ps; docker compose logs --no-color --tail=80 api web; exit 1
+      - name: Open tunnel (cloudflared, pinned release)
+        run: |
+          curl -fsSL -o cloudflared https://github.com/cloudflare/cloudflared/releases/download/2024.12.2/cloudflared-linux-amd64
+          chmod +x cloudflared
+          nohup ./cloudflared tunnel --no-autoupdate --url http://127.0.0.1:3000 > tunnel.log 2>&1 &
+          for i in $(seq 1 60); do
+            URL=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' tunnel.log | head -1 || true)
+            [ -n "$URL" ] && break
+            sleep 2
+          done
+          [ -n "$URL" ] || { cat tunnel.log; exit 1; }
+          echo "LIVE_URL=$URL" >> "$GITHUB_ENV"
+      - name: Smoke test through the PUBLIC URL
+        run: |
+          sleep 10
+          AURORA_SEED_EMAIL=admin@example.com AURORA_SEED_PASSWORD="$ADMIN_PW" \
+            python3 scripts/smoke.py --api "$LIVE_URL" --web "$LIVE_URL"
+      - name: Publish URL and keep running
+        run: |
+          echo "=============================================="
+          echo "AURORA_LIVE_URL=$LIVE_URL"
+          echo "AURORA_LIVE_EMAIL=admin@example.com"
+          echo "AURORA_LIVE_PASSWORD=$ADMIN_PW"
+          echo "=============================================="
+          END=$(( $(date +%s) + ${{ github.event.inputs.minutes }} * 60 ))
+          while [ "$(date +%s)" -lt "$END" ]; do
+            curl -fs http://127.0.0.1:8000/healthz >/dev/null || { echo "API down"; docker compose logs --no-color --tail=60 api; exit 1; }
+            sleep 60
+          done
