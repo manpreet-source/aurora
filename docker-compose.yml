@@ -18,6 +18,7 @@ x-api-env: &api-env
   AURORA_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-aurora}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-aurora}
   AURORA_SECRET_KEY: ${AURORA_SECRET_KEY:?set AURORA_SECRET_KEY in .env (>=32 chars)}
   AURORA_ENCRYPTION_KEY: ${AURORA_ENCRYPTION_KEY:-}
+  AURORA_AUTO_CREATE_TABLES: "false"  # schema is owned by alembic (the image runs `alembic upgrade head` on start)
   AURORA_COOKIE_SECURE: ${AURORA_COOKIE_SECURE:-false}
   AURORA_ALLOW_REGISTRATION: ${AURORA_ALLOW_REGISTRATION:-false}
   AURORA_CORS_ORIGINS: ${AURORA_CORS_ORIGINS:-["http://localhost:3000"]}

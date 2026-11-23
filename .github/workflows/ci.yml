@@ -166,7 +166,7 @@ jobs:
           AURORA_SEED_EMAIL=ci-live@example.com AURORA_SEED_PASSWORD="$PW" \
             python3 scripts/smoke.py --api http://127.0.0.1:8000 --web http://127.0.0.1:3000
       - name: Alembic head on Postgres
-        run: docker compose exec -T postgres psql -U aurora -d aurora -Atc "select version_num from alembic_version"
+        run: docker compose exec -T postgres psql -U aurora -d aurora -Atc "select version_num from alembic_version" | grep -x 0003 || (docker compose exec -T postgres psql -U aurora -d aurora -Atc "select * from alembic_version"; exit 1)
       - name: Logs
         if: always()
         run: docker compose ps; docker compose logs --no-color --tail=120 api
