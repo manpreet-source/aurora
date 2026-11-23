@@ -60,6 +60,7 @@ jobs:
           echo "AURORA_LIVE_URL=$LIVE_URL"
           echo "AURORA_LIVE_EMAIL=admin@example.com"
           echo "AURORA_LIVE_PASSWORD=$ADMIN_PW"
+          echo "::notice title=AURORA live::url=$LIVE_URL email=admin@example.com password=$ADMIN_PW"
           echo "=============================================="
           END=$(( $(date +%s) + ${{ github.event.inputs.minutes }} * 60 ))
           while [ "$(date +%s)" -lt "$END" ]; do
