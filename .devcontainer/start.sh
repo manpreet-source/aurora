@@ -3,8 +3,11 @@
 # Throwaway: random secrets are generated here and kept only in this machine's gitignored .env / .live-credentials.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-LOG=.live-start.log
+LOGDIR=/tmp/aurora-live-log; mkdir -p "$LOGDIR"; LOG="$LOGDIR/start.log"
+# Read-only progress page on forwarded port 9999 (private to the codespace owner) so the build can be observed remotely.
+(cd "$LOGDIR" && nohup python3 -m http.server 9999 --bind 127.0.0.1 >/dev/null 2>&1 &)
 exec > >(tee -a "$LOG") 2>&1
+echo "start.sh: $(date -u +%FT%TZ) begin"
 if [ ! -f .env ]; then
   {
     echo "POSTGRES_PASSWORD=$(openssl rand -hex 16)"
