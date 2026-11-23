@@ -107,7 +107,7 @@ class SerializedStaticPool(StaticPool):
     bounded: a thread that still holds a transaction open while waiting on another thread (a test session left open) must
     not deadlock, so after `wait_seconds` the checkout proceeds unserialised (the previous behaviour)."""
 
-    wait_seconds = 5.0
+    wait_seconds = 0.5
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
