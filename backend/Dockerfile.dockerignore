@@ -1,0 +1,10 @@
+# Build context is the repo root: send only what the backend image needs. Never send .env files or virtualenvs.
+**
+!backend/pyproject.toml
+!backend/requirements.lock.txt
+!backend/aurora
+!backend/alembic
+!backend/alembic.ini
+!datasets
+**/__pycache__
+**/*.pyc

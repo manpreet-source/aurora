@@ -129,7 +129,7 @@ jobs:
           AURORA_SECRET_KEY: ci-placeholder-not-a-secret-0123456789abcdef
           POSTGRES_PASSWORD: ci-placeholder
       - name: Build backend image
-        run: docker build -t aurora-backend:ci backend
+        run: docker build -f backend/Dockerfile -t aurora-backend:ci .
       - name: Build web image
         run: docker build -t aurora-web:ci apps/web
       - name: Build admin image

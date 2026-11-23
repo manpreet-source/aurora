@@ -30,6 +30,9 @@ all = ["langgraph", "pypdf", "reportlab", "defusedxml", "pyotp", "qiskit", "qisk
 [tool.setuptools.packages.find]
 include = ["aurora*"]
 
+[tool.setuptools.package-data]
+aurora = ["**/*.jsonl", "**/*.md"]  # bundled eval suites must ship in non-editable installs (Docker image)
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]

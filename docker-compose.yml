@@ -75,7 +75,8 @@ services:
   api:
     <<: *hardened
     build:
-      context: ./backend
+      context: .
+      dockerfile: backend/Dockerfile
     environment: *api-env
     volumes:
       - apidata:/data
@@ -131,7 +132,8 @@ services:
     <<: *hardened
     profiles: ["worker"]
     build:
-      context: ./backend
+      context: .
+      dockerfile: backend/Dockerfile
     command: ["python", "-m", "aurora.worker"]
     environment: *api-env
     volumes:

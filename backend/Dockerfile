@@ -1,22 +1,24 @@
 # syntax=docker/dockerfile:1
-# Build context: ./backend (see docker-compose.yml). Not built locally: Docker is not installed on the dev machine.
+# Build context: the REPO ROOT (see docker-compose.yml; the eval datasets live in ./datasets). Built and run on a real Docker host in CI (live-stack job).
 FROM python:3.12-slim AS build
 ENV PYTHONDONTWRITEBYTECODE=1 PIP_NO_CACHE_DIR=1
 WORKDIR /src
 RUN python -m venv /opt/venv
 ENV PATH=/opt/venv/bin:$PATH
-# psycopg is added here (not in pyproject) because dev/test use SQLite; needed for postgresql+psycopg:// URLs.
-COPY pyproject.toml ./
-COPY aurora ./aurora
-RUN pip install . "psycopg[binary]>=3.1"
+# Install the pinned lock (includes every optional extra and psycopg for postgresql+psycopg:// URLs), then the package itself.
+COPY backend/requirements.lock.txt backend/pyproject.toml ./
+RUN pip install -r requirements.lock.txt
+COPY backend/aurora ./aurora
+RUN pip install --no-deps .
 
 FROM python:3.12-slim AS run
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PATH=/opt/venv/bin:$PATH \
-    AURORA_HOST=0.0.0.0 AURORA_PORT=8000 AURORA_DATA_DIR=/data
+    AURORA_HOST=0.0.0.0 AURORA_PORT=8000 AURORA_DATA_DIR=/data AURORA_DATASETS_DIR=/app/datasets
 WORKDIR /app
 COPY --from=build /opt/venv /opt/venv
-COPY alembic.ini ./
-COPY alembic ./alembic
+COPY backend/alembic.ini ./
+COPY backend/alembic ./alembic
+COPY datasets /app/datasets
 # Non-root, no login shell; /data is the only writable path (mount a volume there; root fs may be read-only).
 RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin aurora \
     && mkdir -p /data && chown aurora /data
