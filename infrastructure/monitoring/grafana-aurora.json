@@ -1,0 +1,16 @@
+{
+  "_note": "UNVALIDATED: never imported into Grafana. Metric names come from aurora/telemetry and aurora/observability.",
+  "title": "AURORA Overview",
+  "schemaVersion": 39,
+  "uid": "aurora-overview",
+  "panels": [
+    {"id": 1, "type": "timeseries", "title": "HTTP in flight", "gridPos": {"x": 0, "y": 0, "w": 12, "h": 8},
+     "targets": [{"expr": "aurora_http_requests_in_flight"}]},
+    {"id": 2, "type": "timeseries", "title": "Spans by kind", "gridPos": {"x": 12, "y": 0, "w": 12, "h": 8},
+     "targets": [{"expr": "sum by (kind) (rate(aurora_spans_total[5m]))"}]},
+    {"id": 3, "type": "timeseries", "title": "Host CPU %", "gridPos": {"x": 0, "y": 8, "w": 12, "h": 8},
+     "targets": [{"expr": "aurora_host_cpu_percent"}]},
+    {"id": 4, "type": "timeseries", "title": "GPU utilisation % (NVIDIA only)", "gridPos": {"x": 12, "y": 8, "w": 12, "h": 8},
+     "targets": [{"expr": "aurora_gpu_utilization_percent"}]}
+  ]
+}

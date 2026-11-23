@@ -1,0 +1,40 @@
+{"id":"d01","text":"What is the weather forecast for tomorrow in Berlin","label":"weather"}
+{"id":"d02","text":"Will it rain this weekend near the coast","label":"weather"}
+{"id":"d03","text":"Is a storm expected tonight with strong wind","label":"weather"}
+{"id":"d04","text":"How cold will the temperature get on Tuesday morning","label":"weather"}
+{"id":"d05","text":"Give me the humidity and sunshine outlook for the week","label":"weather"}
+{"id":"d06","text":"Snow is forecast in the mountains so check the temperature","label":"weather"}
+{"id":"d07","text":"Is there a heatwave or fog warning for the valley","label":"weather"}
+{"id":"d08","text":"Tell me if thunder and lightning are coming this evening","label":"weather"}
+{"id":"d09","text":"How windy and cloudy will the afternoon be","label":"weather"}
+{"id":"d10","text":"Show the hourly rain and temperature chart for my city","label":"weather"}
+{"id":"d11","text":"Transfer money from my savings account to checking","label":"finance"}
+{"id":"d12","text":"What is the current interest rate on my mortgage loan","label":"finance"}
+{"id":"d13","text":"Show my credit card balance and recent payments","label":"finance"}
+{"id":"d14","text":"How did the stock market and shares perform today","label":"finance"}
+{"id":"d15","text":"I want to invest in an index fund for retirement","label":"finance"}
+{"id":"d16","text":"Pay this invoice from my bank account before the due date","label":"finance"}
+{"id":"d17","text":"What tax deductions apply to my annual income","label":"finance"}
+{"id":"d18","text":"Calculate the monthly budget and savings for my household","label":"finance"}
+{"id":"d19","text":"Convert dollars to euros at the current exchange rate","label":"finance"}
+{"id":"d20","text":"Open a new bank account with a low fee","label":"finance"}
+{"id":"d21","text":"Who won the football match last night","label":"sports"}
+{"id":"d22","text":"What is the score of the basketball game right now","label":"sports"}
+{"id":"d23","text":"When does the tennis tournament final start","label":"sports"}
+{"id":"d24","text":"Show the league table and the next fixtures for my team","label":"sports"}
+{"id":"d25","text":"Which player scored the most goals this season","label":"sports"}
+{"id":"d26","text":"Tell me about the marathon route and the runners","label":"sports"}
+{"id":"d27","text":"Who is the coach of the national cycling team","label":"sports"}
+{"id":"d28","text":"Give me highlights from the championship swimming race","label":"sports"}
+{"id":"d29","text":"Is the baseball season starting and who is the pitcher","label":"sports"}
+{"id":"d30","text":"Update me on the Olympic medal count for athletes","label":"sports"}
+{"id":"d31","text":"My laptop will not connect to the wifi network","label":"tech"}
+{"id":"d32","text":"How do I update the software on my phone","label":"tech"}
+{"id":"d33","text":"The application crashes when I open the settings menu","label":"tech"}
+{"id":"d34","text":"Reset my password for the email server login","label":"tech"}
+{"id":"d35","text":"Install the printer driver on my computer","label":"tech"}
+{"id":"d36","text":"Why is my internet connection slow and the router blinking","label":"tech"}
+{"id":"d37","text":"Back up my files to the cloud storage service","label":"tech"}
+{"id":"d38","text":"The screen is frozen and the keyboard does not respond","label":"tech"}
+{"id":"d39","text":"How can I fix a bug in my python program code","label":"tech"}
+{"id":"d40","text":"Configure the firewall and the database server settings","label":"tech"}

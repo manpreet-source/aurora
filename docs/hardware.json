@@ -1,0 +1,35 @@
+{
+  "cpu": {
+    "brand": "Apple M5",
+    "logical": 10,
+    "physical": 10,
+    "arch": "arm64"
+  },
+  "ram_bytes": 17179869184,
+  "disk": {
+    "total_gb": 494,
+    "free_gb": 239
+  },
+  "gpu": {
+    "cuda": false,
+    "nvidia": false,
+    "apple_silicon_gpu": true,
+    "note": "Apple M-series integrated GPU (Metal/MPS); no CUDA"
+  },
+  "os": "macOS-27.2.1-arm64-arm-64bit",
+  "python": {
+    "system": "3.9.6",
+    "chosen": "3.12.14 (uv-managed, .venv)"
+  },
+  "node": "v24.21.0",
+  "npm": "11.19.0",
+  "absent": {
+    "docker": true,
+    "postgres": true,
+    "redis": true,
+    "gpu_cuda": true
+  },
+  "db_default": "sqlite (sync SQLAlchemy 2.x, stdlib sqlite3 driver)",
+  "ollama": false,
+  "vllm": false
+}

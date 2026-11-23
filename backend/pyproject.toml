@@ -1,0 +1,61 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aurora-backend"
+version = "0.1.0"
+description = "Aurora backend (FastAPI modular monolith)"
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi", "uvicorn", "sqlalchemy>=2", "pydantic>=2", "pydantic-settings",
+  "alembic", "httpx", "numpy", "pyjwt", "argon2-cffi", "cryptography", "psutil",
+  "python-multipart", "email-validator",
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "pytest-asyncio", "pytest-cov", "ruff", "bandit", "mypy"]
+# Phase 2-9 capability extras (all pre-installed in the project venv; versions pinned in requirements-lock.txt)
+agents = ["langgraph"]
+documents = ["pypdf", "reportlab", "defusedxml"]
+research = ["defusedxml", "scipy"]
+auth = ["pyotp"]
+quantum = ["qiskit", "qiskit-aer"]
+telemetry = ["opentelemetry-api", "opentelemetry-sdk"]
+storage = ["boto3"]
+science = ["scipy", "numpy"]
+all = ["langgraph", "pypdf", "reportlab", "defusedxml", "pyotp", "qiskit", "qiskit-aer",
+       "opentelemetry-api", "opentelemetry-sdk", "scipy", "boto3"]
+
+[tool.setuptools.packages.find]
+include = ["aurora*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-q -ra --import-mode=importlib"
+filterwarnings = ["ignore::DeprecationWarning"]
+markers = [
+  "contract: route-table conformance (skips modules not yet implemented)",
+]
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+src = ["aurora", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "SIM"]
+ignore = ["B008", "S101", "E501"]  # Depends() defaults idiomatic; asserts in tests; no line-length lint
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S105", "S106", "S311"]
+
+[tool.bandit]
+exclude_dirs = ["tests", ".venv"]
+
+[tool.mypy]
+# Third-party libs without stubs / py.typed: only import-untyped / import-not-found are relaxed.
+[[tool.mypy.overrides]]
+module = ["psutil", "scipy.*", "qiskit", "qiskit_aer", "reportlab.*", "defusedxml", "opentelemetry.exporter.*"]
+ignore_missing_imports = true

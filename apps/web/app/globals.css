@@ -1,0 +1,45 @@
+@import "tailwindcss";
+
+/* Aurora design tokens. Extend, do not rename. Components use utilities, never raw hex. */
+@theme {
+  --color-bg: #050914;
+  --color-bg-2: #0a1222;
+  --color-surface: #101c30;
+  --color-accent: #54c8ff;
+  --color-accent-2: #8d8aff;
+  --color-accent-3: #b9f2ff;
+  --color-warm: #e9b96e;
+  --color-text: #eef4ff;
+  --color-muted: #93a4ba;
+  --color-danger: #ff8a8a;
+  --color-ok: #7fe3b0;
+  --color-line: rgb(255 255 255 / 0.08);
+  --color-line-strong: rgb(255 255 255 / 0.16);
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --radius-card: 0.875rem;
+  --animate-aurora-pulse: aurora-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes aurora-pulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}
+
+html, body { background: var(--color-bg); color: var(--color-text); color-scheme: dark; }
+body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; }
+
+:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; border-radius: 4px; }
+::selection { background: rgb(84 200 255 / 0.3); }
+
+dialog { color: inherit; }
+dialog::backdrop { background: rgb(5 9 20 / 0.7); backdrop-filter: blur(2px); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}

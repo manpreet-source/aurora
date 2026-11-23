@@ -1,0 +1,9 @@
+**/node_modules
+**/.next
+**/.env
+**/.env.*
+**/*.tsbuildinfo
+web/app
+web/components
+web/tests
+web/e2e

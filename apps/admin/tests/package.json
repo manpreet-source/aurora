@@ -1,0 +1,7 @@
+{
+  "name": "aurora-admin-tests",
+  "private": true,
+  "version": "0.0.0",
+  "description": "e2e + axe for apps/admin. Reuses the Playwright + axe install of apps/web/tests/a11y through the node_modules symlink (nothing is installed here).",
+  "scripts": { "test": "playwright test -c playwright.config.ts" }
+}

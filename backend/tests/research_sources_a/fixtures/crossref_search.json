@@ -1,0 +1,8 @@
+{"status":"ok","message":{"total-results":2,"items":[
+ {"DOI":"10.1234/Example.1","title":["A <i>Fixture</i> Study"],"author":[{"given":"Ada","family":"Example"},{"name":"Consortium X"}],
+  "abstract":"<jats:p>Abstract text <jats:italic>here</jats:italic>.</jats:p>","issued":{"date-parts":[[2020,5,17]]},
+  "container-title":["Journal of Fixtures"],"license":[{"URL":"https://example.org/tdm","content-version":"tdm"},{"URL":"https://creativecommons.org/licenses/by/4.0/","content-version":"vor"}],
+  "is-referenced-by-count":7,"URL":"https://doi.org/10.1234/example.1"},
+ {"DOI":"10.1234/no-title","title":[]},
+ {"DOI":"10.5555/bare","title":["Bare Record"],"issued":{"date-parts":[[2019]]}}
+]}}

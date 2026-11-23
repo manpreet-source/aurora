@@ -1,0 +1,33 @@
+@import "tailwindcss";
+
+@theme {
+  --color-bg: #070b14;
+  --color-bg-2: #0c1424;
+  --color-surface: #111c30;
+  --color-accent: #e9b96e;
+  --color-accent-ink: #1a1204;
+  --color-info: #54c8ff;
+  --color-text: #eef4ff;
+  --color-muted: #a0b0c6;
+  --color-danger: #ff9a9a;
+  --color-ok: #7fe3b0;
+  --color-line: rgb(255 255 255 / 0.09);
+  --color-line-strong: rgb(255 255 255 / 0.18);
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+html, body { background: var(--color-bg); color: var(--color-text); color-scheme: dark; }
+body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; }
+:focus-visible { outline: 2px solid var(--color-info); outline-offset: 2px; border-radius: 4px; }
+dialog { color: inherit; }
+dialog::backdrop { background: rgb(5 9 20 / 0.72); backdrop-filter: blur(2px); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}

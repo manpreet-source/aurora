@@ -1,0 +1,244 @@
+# Aurora dev/staging stack. Usage:
+#   cp infrastructure/deployment/env/dev.env.example .env   # then fill secrets (never commit .env)
+#   docker compose up --build                  # postgres+pgvector, redis, api, web, admin
+#   docker compose --profile ollama up         # + Ollama (OpenAI-compatible at /v1; CPU-capable)
+#   docker compose --profile vllm-gpu up       # + vLLM (needs NVIDIA GPU + container toolkit; set VLLM_MODEL)
+#   docker compose --profile monitoring up     # + Prometheus
+#   docker compose --profile otel up           # + OpenTelemetry collector (debug exporter only)
+#   docker compose --profile minio up          # + MinIO (S3-compatible; set AURORA_OBJECT_STORAGE_BACKEND=s3 etc.)
+#   docker compose --profile temporal up       # + Temporal dev server. COMPOSE ONLY: Aurora has no Temporal adapter,
+#                                              #   AURORA_WORKFLOW_ENGINE=temporal raises WorkflowEngineUnavailable.
+#   docker compose --profile worker up         # + worker container (see NOTE on the worker service)
+# NOTE: validated as YAML only; Docker was not available when this was written. No image was built or run.
+# Redis is provisioned for later phases; Aurora reports honestly whether it uses it.
+name: aurora
+
+x-api-env: &api-env
+  AURORA_ENV: ${AURORA_ENV:-dev}
+  AURORA_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-aurora}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-aurora}
+  AURORA_SECRET_KEY: ${AURORA_SECRET_KEY:?set AURORA_SECRET_KEY in .env (>=32 chars)}
+  AURORA_ENCRYPTION_KEY: ${AURORA_ENCRYPTION_KEY:-}
+  AURORA_COOKIE_SECURE: ${AURORA_COOKIE_SECURE:-false}
+  AURORA_ALLOW_REGISTRATION: ${AURORA_ALLOW_REGISTRATION:-false}
+  AURORA_CORS_ORIGINS: ${AURORA_CORS_ORIGINS:-["http://localhost:3000"]}
+  AURORA_LOG_JSON: ${AURORA_LOG_JSON:-true}
+  AURORA_CLOUD_ENABLED: ${AURORA_CLOUD_ENABLED:-false}
+  AURORA_WORKFLOW_ENGINE: ${AURORA_WORKFLOW_ENGINE:-db}
+  AURORA_OBJECT_STORAGE_BACKEND: ${AURORA_OBJECT_STORAGE_BACKEND:-local}
+  AURORA_S3_ENDPOINT_URL: ${AURORA_S3_ENDPOINT_URL:-}
+  AURORA_S3_BUCKET: ${AURORA_S3_BUCKET:-}
+  AURORA_S3_ACCESS_KEY_ID: ${AURORA_S3_ACCESS_KEY_ID:-}
+  AURORA_S3_SECRET_ACCESS_KEY: ${AURORA_S3_SECRET_ACCESS_KEY:-}
+  AURORA_OTEL_ENABLED: ${AURORA_OTEL_ENABLED:-false}
+  AURORA_OTEL_EXPORTER: ${AURORA_OTEL_EXPORTER:-none}
+  AURORA_OTEL_EXPORTER_OTLP_ENDPOINT: ${AURORA_OTEL_EXPORTER_OTLP_ENDPOINT:-}
+
+# Runtime hardening shared by the app containers: no privilege escalation, no capabilities, read-only root fs.
+x-hardened: &hardened
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: ["ALL"]
+  read_only: true
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-aurora}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-aurora}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infrastructure/docker/postgres-init.sql:/docker-entrypoint-initdb.d/00-vector.sql:ro
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  api:
+    <<: *hardened
+    build:
+      context: ./backend
+    environment: *api-env
+    volumes:
+      - apidata:/data
+    tmpfs:
+      - /tmp
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  web:
+    <<: *hardened
+    build:
+      context: ./apps/web
+      args:
+        AURORA_API_ORIGIN: http://api:8000
+    tmpfs:
+      - /tmp
+      - /app/.next/cache:uid=1000,gid=1000
+    ports:
+      - "127.0.0.1:${WEB_PORT:-3000}:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Operator/admin console. Build context is ./apps because it imports the shared API client from apps/web/lib/api.
+  admin:
+    <<: *hardened
+    build:
+      context: ./apps
+      dockerfile: admin/Dockerfile
+      args:
+        AURORA_API_ORIGIN: http://api:8000
+    tmpfs:
+      - /tmp
+      - /apps/admin/.next/cache:uid=1000,gid=1000
+    ports:
+      - "127.0.0.1:${ADMIN_PORT:-3001}:3001"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # NOTE: the backend currently has NO standalone worker entrypoint (the "db" task engine runs inside the API
+  # process). This profile-gated service is a placeholder for when `aurora.worker` exists; it will exit with
+  # "No module named aurora.worker" until then, and is never started by default.
+  worker:
+    <<: *hardened
+    profiles: ["worker"]
+    build:
+      context: ./backend
+    command: ["python", "-m", "aurora.worker"]
+    environment: *api-env
+    volumes:
+      - apidata:/data
+    tmpfs:
+      - /tmp
+    healthcheck:
+      disable: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: "no"
+
+  # --- optional model backends; register them as providers in Aurora (OpenAI-compatible base URL) ---
+  ollama:
+    profiles: ["ollama"]
+    image: ollama/ollama:latest
+    volumes:
+      - ollama:/root/.ollama
+    ports:
+      - "127.0.0.1:${OLLAMA_PORT:-11434}:11434"
+    restart: unless-stopped
+    # Provider base_url inside the stack: http://ollama:11434/v1 . Pull models yourself:
+    #   docker compose exec ollama ollama pull <model>
+
+  vllm:
+    profiles: ["vllm-gpu"]
+    image: vllm/vllm-openai:latest
+    # Model is operator-chosen (VLLM_MODEL must be set when this profile is used; empty makes vLLM exit); Aurora hardcodes none and discovers it via GET /v1/models.
+    command: ["--model", "${VLLM_MODEL:-}", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      HUGGING_FACE_HUB_TOKEN: ${HUGGING_FACE_HUB_TOKEN:-}
+    volumes:
+      - hfcache:/root/.cache/huggingface
+    ports:
+      - "127.0.0.1:${VLLM_PORT:-8001}:8000"
+    ipc: host
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    restart: unless-stopped
+    # Provider base_url inside the stack: http://vllm:8000/v1
+
+  otel-collector:
+    profiles: ["otel"]
+    image: otel/opentelemetry-collector:0.116.1
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+      - ./infrastructure/monitoring/otel-collector-config.yaml:/etc/otelcol/config.yaml:ro
+    ports:
+      - "127.0.0.1:${OTLP_HTTP_PORT:-4318}:4318"
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    read_only: true
+    restart: unless-stopped
+    # Point Aurora at it: AURORA_OTEL_ENABLED=true AURORA_OTEL_EXPORTER=otlp
+    #   AURORA_OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318   (collector config only logs via debug exporter)
+
+  minio:
+    profiles: ["minio"]
+    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-}  # required when this profile is used; no default shipped
+    volumes:
+      - miniodata:/data
+    ports:
+      - "127.0.0.1:${MINIO_PORT:-9000}:9000"
+      - "127.0.0.1:${MINIO_CONSOLE_PORT:-9001}:9001"
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    restart: unless-stopped
+    # Create the bucket yourself, then set AURORA_OBJECT_STORAGE_BACKEND=s3 AURORA_S3_ENDPOINT_URL=http://minio:9000
+    # AURORA_S3_BUCKET=... and AURORA_S3_ACCESS_KEY_ID/SECRET (S3 backend is stub-tested only, unverified live).
+
+  # Temporal dev server (in-memory, single binary). COMPOSE ONLY: no Aurora adapter exists; do not rely on it.
+  temporal:
+    profiles: ["temporal"]
+    image: temporalio/temporal:latest
+    command: ["server", "start-dev", "--ip", "0.0.0.0"]
+    ports:
+      - "127.0.0.1:${TEMPORAL_PORT:-7233}:7233"
+      - "127.0.0.1:${TEMPORAL_UI_PORT:-8233}:8233"
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+
+  prometheus:
+    profiles: ["monitoring"]
+    image: prom/prometheus:v2.55.1
+    volumes:
+      - ./infrastructure/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infrastructure/monitoring/secrets:/etc/prometheus/secrets:ro
+    ports:
+      - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  redisdata:
+  apidata:
+  ollama:
+  hfcache:
+  miniodata:

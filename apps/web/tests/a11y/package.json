@@ -1,0 +1,17 @@
+{
+  "name": "aurora-web-a11y",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:tokens": "vitest run --config vitest.config.mts",
+    "test:axe": "playwright test -c playwright.config.ts",
+    "test": "npm run test:tokens && npm run test:axe"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.10.2",
+    "@playwright/test": "1.55.0",
+    "@types/node": "24.19.2",
+    "vitest": "5.1.1"
+  }
+}

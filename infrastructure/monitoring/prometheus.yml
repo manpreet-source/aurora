@@ -1,0 +1,7 @@
+# UNVALIDATED: not run against a Prometheus server. The metrics route requires auth (observability:read);
+# supply a bearer token / session as your deployment requires.
+scrape_configs:
+  - job_name: aurora-api
+    metrics_path: /api/v1/telemetry/metrics
+    static_configs:
+      - targets: ["localhost:8000"]
