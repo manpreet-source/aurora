@@ -1,0 +1,12 @@
+{
+  "name": "aurora-live",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu-22.04",
+  "features": { "ghcr.io/devcontainers/features/docker-in-docker:2": {} },
+  "forwardPorts": [3000, 3001, 8000],
+  "portsAttributes": {
+    "3000": { "label": "Aurora web", "onAutoForward": "notify" },
+    "3001": { "label": "Aurora admin", "onAutoForward": "silent" },
+    "8000": { "label": "Aurora API", "onAutoForward": "silent" }
+  },
+  "postStartCommand": "bash .devcontainer/start.sh"
+}
