@@ -10,6 +10,8 @@ Tenant isolation (defence in depth, in addition to explicit filters):
 from __future__ import annotations
 
 import re
+import threading
+import time
 import uuid
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -71,6 +73,60 @@ class TenantMixin:
     tenant_id: Mapped[uuid.UUID] = mapped_column(index=True)
 
 
+class _TxnLock:
+    """Re-entrant (per thread) lock that, unlike threading.RLock, may be released by a different thread than the one that
+    acquired it (FastAPI sync dependencies set up and tear down on different pool threads)."""
+
+    def __init__(self) -> None:
+        self._cond = threading.Condition()
+        self._owner: int | None = None
+        self._depth = 0
+
+    def acquire(self, timeout: float) -> bool:
+        me, end = threading.get_ident(), time.monotonic() + timeout
+        with self._cond:
+            while self._depth > 0 and self._owner != me:
+                left = end - time.monotonic()
+                if left <= 0 or not self._cond.wait(left):
+                    return False
+            self._owner, self._depth = me, self._depth + 1
+            return True
+
+    def release(self) -> None:
+        with self._cond:
+            self._depth = max(0, self._depth - 1)
+            if self._depth == 0:
+                self._owner = None
+                self._cond.notify_all()
+
+
+class SerializedStaticPool(StaticPool):
+    """StaticPool for the in-memory SQLite test/dev database. There is ONE DBAPI connection shared by every thread, so two
+    threads with concurrent transactions corrupt each other ("no such savepoint"). Checkout therefore holds a lock until
+    check-in, i.e. one transaction at a time, exactly what a one-connection pool means for a real database. The wait is
+    bounded: a thread that still holds a transaction open while waiting on another thread (a test session left open) must
+    not deadlock, so after `wait_seconds` the checkout proceeds unserialised (the previous behaviour)."""
+
+    wait_seconds = 5.0
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self._txn_lock = _TxnLock()
+        self._unserialised = 0
+
+    def _do_get(self) -> Any:
+        if not self._txn_lock.acquire(self.wait_seconds):
+            self._unserialised += 1
+        return super()._do_get()
+
+    def _do_return_conn(self, record: Any) -> None:
+        super()._do_return_conn(record)
+        if self._unserialised > 0:
+            self._unserialised -= 1
+        else:
+            self._txn_lock.release()
+
+
 _SCHEMA_RE = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")
 
 
@@ -88,7 +144,7 @@ def make_engine(url: str, *, echo: bool = False, schema: str | None = None) -> E
     if url.startswith("sqlite"):
         kwargs["connect_args"] = {"check_same_thread": False}
         if url in ("sqlite://", "sqlite:///:memory:") or ":memory:" in url:
-            kwargs["poolclass"] = StaticPool  # single shared connection => in-memory DB visible to all threads
+            kwargs["poolclass"] = SerializedStaticPool  # single shared connection => in-memory DB visible to all threads
     else:
         kwargs["pool_pre_ping"] = True
         if schema:
@@ -132,7 +188,7 @@ def short_session(factory: sessionmaker[Session]) -> Session:
     """New session for a short unit of work (request / worker step). On file-backed SQLite it begins transactions
     with BEGIN IMMEDIATE (see make_engine); elsewhere it is a plain factory() session."""
     engine = factory.kw.get("bind")
-    if isinstance(engine, Engine) and engine.dialect.name == "sqlite" and engine.pool.__class__ is not StaticPool:
+    if isinstance(engine, Engine) and engine.dialect.name == "sqlite" and not isinstance(engine.pool, StaticPool):
         return factory(bind=engine.execution_options(sqlite_begin="IMMEDIATE"))
     return factory()
 

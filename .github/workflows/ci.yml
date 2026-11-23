@@ -43,6 +43,14 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: apps/web/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Python venv at repo-root .venv (nav.test.ts compares against backend NAV_PAGES)
+        working-directory: .
+        run: |
+          python -m venv .venv
+          .venv/bin/pip install -q -r backend/requirements.lock.txt -e backend
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
@@ -119,6 +127,7 @@ jobs:
         run: docker compose config -q
         env:
           AURORA_SECRET_KEY: ci-placeholder-not-a-secret-0123456789abcdef
+          POSTGRES_PASSWORD: ci-placeholder
       - name: Build backend image
         run: docker build -t aurora-backend:ci backend
       - name: Build web image
