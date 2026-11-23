@@ -134,3 +134,39 @@ jobs:
         run: docker build -t aurora-web:ci apps/web
       - name: Build admin image
         run: docker build -f apps/admin/Dockerfile -t aurora-admin:ci apps
+  live-stack:
+    # Real stack on a real Docker host: Postgres+pgvector, Redis, API (alembic upgrade head runs against Postgres), web and
+    # admin containers, then the smoke suite against it. Throwaway: random secrets generated here, nothing external.
+    needs: [docker]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Write throwaway .env
+        run: |
+          {
+            echo "POSTGRES_PASSWORD=$(openssl rand -hex 16)"
+            echo "AURORA_SECRET_KEY=$(openssl rand -hex 32)"
+            echo "AURORA_ALLOW_REGISTRATION=true"
+          } > .env
+      - name: Start stack
+        run: docker compose up -d --build postgres redis api web admin
+      - name: Wait for API and web
+        run: |
+          for i in $(seq 1 90); do
+            curl -fs http://127.0.0.1:8000/healthz >/dev/null && curl -fs -o /dev/null http://127.0.0.1:3000/login && exit 0
+            sleep 5
+          done
+          docker compose ps; docker compose logs --no-color --tail=80 api web; exit 1
+      - name: Register a throwaway user and run smoke
+        run: |
+          PW="Aa1-$(openssl rand -hex 8)"
+          curl -fsS -X POST http://127.0.0.1:8000/api/v1/auth/register -H 'content-type: application/json' \
+            -d "{\"email\":\"ci-live@example.com\",\"password\":\"$PW\",\"display_name\":\"CI\",\"tenant_name\":\"CI Live\"}" -o /dev/null
+          AURORA_SEED_EMAIL=ci-live@example.com AURORA_SEED_PASSWORD="$PW" \
+            python3 scripts/smoke.py --api http://127.0.0.1:8000 --web http://127.0.0.1:3000
+      - name: Alembic head on Postgres
+        run: docker compose exec -T postgres psql -U aurora -d aurora -Atc "select version_num from alembic_version"
+      - name: Logs
+        if: always()
+        run: docker compose ps; docker compose logs --no-color --tail=120 api
