@@ -19,7 +19,7 @@ case "${1:-status}" in
       printf 'email=admin@example.com\npassword=Aa1-%s\n' "$(openssl rand -hex 10)" > backend/data/live-credentials; chmod 600 backend/data/live-credentials
     fi
     EMAIL=$(grep ^email= backend/data/live-credentials | cut -d= -f2-); PW=$(grep ^password= backend/data/live-credentials | cut -d= -f2-)
-    export AURORA_ENV=dev AURORA_DATABASE_URL="sqlite:///$ROOT/backend/data/live.db" AURORA_DATABASE_SCHEMA= AURORA_AUTO_CREATE_TABLES=true \
+    export AURORA_ENV=dev AURORA_ALLOW_REGISTRATION=false AURORA_DATABASE_URL="sqlite:///$ROOT/backend/data/live.db" AURORA_DATABASE_SCHEMA= AURORA_AUTO_CREATE_TABLES=true \
            AURORA_DATA_DIR="$ROOT/backend/data/live" AURORA_BOOTSTRAP_ADMIN_EMAIL="$EMAIL" AURORA_BOOTSTRAP_ADMIN_PASSWORD="$PW" \
            AURORA_BOOTSTRAP_ADMIN_NAME="Aurora Admin" AURORA_BOOTSTRAP_ADMIN_TENANT="Aurora"
     ( caffeinate -i -w $$ & ) 2>/dev/null
