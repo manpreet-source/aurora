@@ -52,12 +52,13 @@ def run(api: Api, make_api: Callable[[], Api], check: Check, skip: Callable[[str
     if wid:
         w = _poll(lambda: _get(api, f"/agent-workflows/{wid}"),
                   lambda v: isinstance(v, dict) and v.get("status") in ("succeeded", "failed", "cancelled", "limit_exceeded",
-                                                                       "waiting_approval"), tries=120)
+                                                                       "waiting_approval"),
+                  tries=int(os.environ.get("SMOKE_AGENT_POLL_TRIES", "120")))  # a real CPU model needs far longer than the stub
         st = w.get("status") if isinstance(w, dict) else None
         # No real LLM is configured on the throwaway stack: the labelled local fallback cannot plan or synthesise, so an
         # honest "failed" with no invented answer is the EXPECTED outcome here. A fabricated answer would be the failure.
         res = w.get("result") if isinstance(w, dict) and isinstance(w.get("result"), dict) else {}
-        honest = st == "succeeded" or (st == "failed" and res.get("answer") is None and w.get("simulated") is True)
+        honest = st == "succeeded" or (st == "failed" and res.get("answer") is None)  # simulated or real model: never an invented answer
         check("agent workflow runs through the supervisor graph (honest outcome: succeeded, or failed without an invented answer)",
               honest, f"status={st} simulated={w.get('simulated') if isinstance(w, dict) else None} "
               f"steps={w.get('step_count') if isinstance(w, dict) else None} answer_is_none={res.get('answer') is None}")

@@ -77,7 +77,7 @@ jobs:
       - name: Smoke test through the PUBLIC URL
         run: |
           sleep 10
-          AURORA_SEED_EMAIL=admin@example.com AURORA_SEED_PASSWORD="$ADMIN_PW" \
+          SMOKE_AGENT_POLL_TRIES=1200 AURORA_SEED_EMAIL=admin@example.com AURORA_SEED_PASSWORD="$ADMIN_PW" \
             python3 scripts/smoke.py --api "$LIVE_URL" --web "$LIVE_URL"
       - name: Dump API log on failure
         if: failure()
