@@ -56,7 +56,7 @@ jobs:
           PID=$(python3 -c "import json;print(json.load(open('prov.json'))['id'])")
           curl -sS -b "$J" -X POST http://127.0.0.1:8000/api/v1/providers/$PID/test -H "X-CSRF-Token: $CS"; echo
           curl -sS -b "$J" -X POST http://127.0.0.1:8000/api/v1/models/discover -H "X-CSRF-Token: $CS" -H 'content-type: application/json' -d '{}'; echo
-          curl -sS -b "$J" http://127.0.0.1:8000/api/v1/models | python3 -c "import sys,json; print([(m['name'],m['simulated']) for m in json.load(sys.stdin)])"
+          curl -sS -b "$J" http://127.0.0.1:8000/api/v1/models | head -c 600; echo
       - name: Start learning loop (open scholarly metadata -> documents)
         run: |
           mkdir -p backend/data
