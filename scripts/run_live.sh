@@ -26,6 +26,7 @@ case "${1:-status}" in
     if [ -x .venv-llm/bin/mlx_lm.server ]; then supervise model .venv-llm/bin/mlx_lm.server --model "$MODEL" --host 127.0.0.1 --port 8080; fi
     ( cd backend && supervise api ../.venv/bin/uvicorn aurora.main:create_app --factory --host 127.0.0.1 --port 8000 ) 
     ( cd apps/web && supervise web npx next start -p 3000 )
+    [ "${AURORA_LEARNING:-1}" = 1 ] && supervise learning "$PY" scripts/learning_loop.py --minutes "${AURORA_LEARNING_MINUTES:-2}"
     sleep 1; echo "started; credentials: backend/data/live-credentials; web http://localhost:3000"; wait ;;
   stop)
     [ -f "$RUN/pids" ] && while read -r p; do kill -TERM -- "-$p" 2>/dev/null || kill "$p" 2>/dev/null; done < "$RUN/pids"; rm -f "$RUN/pids"
