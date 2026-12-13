@@ -16,6 +16,11 @@ jobs:
     timeout-minutes: 345
     steps:
       - uses: actions/checkout@v4
+      - name: Free runner disk (the stack plus an Ollama model does not fit otherwise)
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          sudo docker image prune -af >/dev/null 2>&1 || true
+          df -h / | tail -1
       - name: Write throwaway .env
         run: |
           PW="Aa1-$(openssl rand -hex 10)"
