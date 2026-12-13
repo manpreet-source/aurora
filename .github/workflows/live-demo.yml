@@ -37,6 +37,26 @@ jobs:
             sleep 5
           done
           docker compose ps; docker compose logs --no-color --tail=80 api web; exit 1
+      - name: Real model (Ollama, CPU) and register it as a provider
+        run: |
+          docker compose --profile ollama up -d ollama
+          for i in $(seq 1 30); do docker compose exec -T ollama ollama list >/dev/null 2>&1 && break; sleep 3; done
+          docker compose exec -T ollama ollama pull qwen2.5:1.5b-instruct
+          J=$(mktemp)
+          curl -fsS -c "$J" -o /dev/null -X POST http://127.0.0.1:8000/api/v1/auth/login -H 'content-type: application/json' \
+            -d "{\"email\":\"admin@example.com\",\"password\":\"$ADMIN_PW\"}"
+          CS=$(awk '$6=="aurora_csrf"{print $7}' "$J")
+          curl -fsS -b "$J" -X POST http://127.0.0.1:8000/api/v1/providers -H 'content-type: application/json' -H "X-CSRF-Token: $CS" \
+            -d '{"name":"Ollama CPU","kind":"openai_compatible","base_url":"http://ollama:11434/v1"}' | tee prov.json
+          PID=$(python3 -c "import json;print(json.load(open('prov.json'))['id'])")
+          curl -sS -b "$J" -X POST http://127.0.0.1:8000/api/v1/providers/$PID/test -H "X-CSRF-Token: $CS"; echo
+          curl -sS -b "$J" -X POST http://127.0.0.1:8000/api/v1/models/discover -H "X-CSRF-Token: $CS" -H 'content-type: application/json' -d '{}'; echo
+          curl -sS -b "$J" http://127.0.0.1:8000/api/v1/models | python3 -c "import sys,json; print([(m['name'],m['simulated']) for m in json.load(sys.stdin)])"
+      - name: Start learning loop (open scholarly metadata -> documents)
+        run: |
+          mkdir -p backend/data
+          printf 'email=admin@example.com\npassword=%s\n' "$ADMIN_PW" > backend/data/live-credentials
+          nohup bash -c 'while true; do python3 scripts/learning_loop.py --minutes 2; sleep 10; done' > learning.log 2>&1 &
       - name: Open tunnel (cloudflared, pinned release)
         run: |
           curl -fsSL -o cloudflared https://github.com/cloudflare/cloudflared/releases/download/2024.12.2/cloudflared-linux-amd64
