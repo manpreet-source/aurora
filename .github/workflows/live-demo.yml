@@ -79,6 +79,9 @@ jobs:
           sleep 10
           AURORA_SEED_EMAIL=admin@example.com AURORA_SEED_PASSWORD="$ADMIN_PW" \
             python3 scripts/smoke.py --api "$LIVE_URL" --web "$LIVE_URL"
+      - name: Dump API log on failure
+        if: failure()
+        run: docker compose logs --no-color --tail 150 api | grep -iE "error|traceback|exception|File \"/app" | tail -60 | cut -c1-300
       - name: Publish URL
         run: |
           printf 'url=%s\nemail=admin@example.com\npassword=%s\n' "$LIVE_URL" "$ADMIN_PW" > live.txt
