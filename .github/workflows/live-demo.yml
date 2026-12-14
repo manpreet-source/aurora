@@ -71,11 +71,17 @@ jobs:
         run: |
           curl -fsSL -o cloudflared https://github.com/cloudflare/cloudflared/releases/download/2024.12.2/cloudflared-linux-amd64
           chmod +x cloudflared
-          nohup ./cloudflared tunnel --no-autoupdate --url http://127.0.0.1:3000 > tunnel.log 2>&1 &
-          for i in $(seq 1 60); do
-            URL=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' tunnel.log | head -1 || true)
-            [ -n "$URL" ] && break
-            sleep 2
+          URL=""
+          for attempt in 1 2 3 4 5 6; do
+            pkill cloudflared 2>/dev/null || true
+            nohup ./cloudflared tunnel --no-autoupdate --url http://127.0.0.1:3000 > tunnel.log 2>&1 &
+            for i in $(seq 1 25); do
+              URL=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' tunnel.log | grep -v '^https://api\.' | head -1 || true)
+              [ -n "$URL" ] && break 2
+              pgrep cloudflared >/dev/null || break   # it exited (quick-tunnel API hiccup): retry
+              sleep 2
+            done
+            echo "tunnel attempt $attempt failed: $(tail -2 tunnel.log | cut -c1-200)"; sleep 8
           done
           [ -n "$URL" ] || { cat tunnel.log; exit 1; }
           echo "LIVE_URL=$URL" >> "$GITHUB_ENV"
