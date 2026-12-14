@@ -6,24 +6,35 @@ on:
   workflow_dispatch:
     inputs:
       minutes:
-        description: "How long to keep the demo up (max 330)"
-        default: "180"
+        description: "How long to keep the demo up (max 330; each run starts its successor ~45 min before the end)"
+        default: "320"
 permissions:
-  contents: read
+  contents: write   # pushes the 'knowledge' snapshot branch
+  actions: write    # starts the next run before this one ends
 jobs:
   live:
     runs-on: ubuntu-latest
-    timeout-minutes: 345
+    timeout-minutes: 358
     steps:
       - uses: actions/checkout@v4
+      - name: Restore what Aurora learned in earlier runs (branch 'knowledge')
+        run: |
+          mkdir -p backend/data
+          if git fetch -q --depth=1 origin knowledge 2>/dev/null; then
+            for f in knowledge.jsonl learning_state.json learning_topics.json; do git show FETCH_HEAD:$f > backend/data/$f 2>/dev/null || true; done
+            echo "restored $(wc -l < backend/data/knowledge.jsonl 2>/dev/null || echo 0) documents"
+          else echo "no earlier knowledge snapshot"; fi
       - name: Free runner disk (the stack plus an Ollama model does not fit otherwise)
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
           sudo docker image prune -af >/dev/null 2>&1 || true
           df -h / | tail -1
       - name: Write throwaway .env
+        env:
+          LIVE_PW: ${{ secrets.LIVE_ADMIN_PASSWORD }}   # stable login across renewals; random when unset
         run: |
-          PW="Aa1-$(openssl rand -hex 10)"
+          PW="${LIVE_PW:-Aa1-$(openssl rand -hex 10)}"
+          echo "::add-mask::$PW"
           {
             echo "POSTGRES_PASSWORD=$(openssl rand -hex 16)"
             echo "AURORA_SECRET_KEY=$(openssl rand -hex 32)"
@@ -66,6 +77,7 @@ jobs:
         run: |
           mkdir -p backend/data
           printf 'email=admin@example.com\npassword=%s\n' "$ADMIN_PW" > backend/data/live-credentials
+          python3 scripts/learning_loop.py --replay || true   # put earlier knowledge back before learning more
           nohup bash -c 'while true; do python3 scripts/learning_loop.py --minutes 2; sleep 10; done' > learning.log 2>&1 &
       - name: Open tunnel (cloudflared, pinned release)
         run: |
@@ -97,18 +109,54 @@ jobs:
         if: failure()
         run: docker compose logs --no-color --tail 150 api | grep -iE "error|traceback|exception|File \"/app" | tail -60 | cut -c1-300
       - name: Publish URL
+        env:
+          LIVE_PW: ${{ secrets.LIVE_ADMIN_PASSWORD }}
         run: |
-          printf 'url=%s\nemail=admin@example.com\npassword=%s\n' "$LIVE_URL" "$ADMIN_PW" > live.txt
+          printf 'url=%s\nemail=admin@example.com\n' "$LIVE_URL" > live.txt
+          [ -n "$LIVE_PW" ] || printf 'password=%s\n' "$ADMIN_PW" >> live.txt   # random password only when no stable one is configured
           echo "AURORA_LIVE_URL=$LIVE_URL"
+      - name: Point the stable address at this run (Vercel proxy)
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          [ -n "$VERCEL_TOKEN" ] || { echo "VERCEL_TOKEN not set: skipping"; exit 0; }
+          python3 - <<'PY'
+          import json, os, urllib.request
+          u = os.environ["LIVE_URL"]
+          vj = json.dumps({"rewrites": [{"source": "/", "destination": u + "/"}, {"source": "/:path*", "destination": u + "/:path*"}]})
+          body = {"name": "aurora-ai", "project": "aurora-ai", "target": "production",
+                  "files": [{"file": "vercel.json", "data": vj}, {"file": "public/.keep", "data": ""}], "projectSettings": {"framework": None}}
+          req = urllib.request.Request("https://api.vercel.com/v13/deployments?forceNew=1&skipAutoDetectionConfirmation=1",
+                                       data=json.dumps(body).encode(), method="POST",
+                                       headers={"Authorization": "Bearer " + os.environ["VERCEL_TOKEN"], "Content-Type": "application/json"})
+          with urllib.request.urlopen(req, timeout=60) as r:
+              print("vercel deployment:", json.load(r).get("id"))
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: live-info
           path: live.txt
           retention-days: 1
-      - name: Keep running
+      - name: Keep running (snapshot knowledge, start the next run before the end)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          END=$(( $(date +%s) + ${{ github.event.inputs.minutes }} * 60 ))
+          persist() {
+            rm -rf /tmp/kn && mkdir /tmp/kn
+            for f in knowledge.jsonl learning_state.json learning_topics.json; do cp backend/data/$f /tmp/kn/ 2>/dev/null || true; done
+            ( cd /tmp/kn && git init -q -b knowledge && git add -A && git -c user.name=aurora-live -c user.email=aurora-live@users.noreply.github.com commit -qm "knowledge snapshot" \
+              && git push -q -f "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" knowledge ) || echo "snapshot push failed"
+          }
+          START=$(date +%s); END=$(( START + ${{ github.event.inputs.minutes }} * 60 )); NEXT=$(( END - 45 * 60 )); LAST=0; RENEWED=0
           while [ "$(date +%s)" -lt "$END" ]; do
-            curl -fs http://127.0.0.1:8000/healthz >/dev/null || { echo "API down"; docker compose logs --no-color --tail=60 api; exit 1; }
+            curl -fs http://127.0.0.1:8000/healthz >/dev/null || { echo "API down"; docker compose logs --no-color --tail=60 api; persist; exit 1; }
+            NOW=$(date +%s)
+            if [ $(( NOW - LAST )) -ge 600 ]; then persist; LAST=$NOW; fi
+            if [ "$RENEWED" = 0 ] && [ "$NOW" -ge "$NEXT" ]; then
+              curl -s -o /dev/null -w "start next run: HTTP %{http_code}\n" -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+                "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/workflows/live-demo.yml/dispatches" -d '{"ref":"main","inputs":{"minutes":"320"}}'
+              RENEWED=1
+            fi
             sleep 60
           done
+          persist

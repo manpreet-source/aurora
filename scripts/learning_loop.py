@@ -161,14 +161,16 @@ def cycle(api: Api, topic: str, seen: dict, stats: dict, year_from: int | None) 
                 "reliability": RELIABILITY.get(r.get("source"), 0.5), "authors": [str(x)[:200] for x in (r.get("authors") or [])[:50]]}
         if r.get("license"):
             meta["license"] = str(r["license"])[:200]  # never guessed: only copied when the source states it
-        code, out = api.call("POST", "/api/v1/documents", {"title": (r.get("title") or key)[:300], "text": text[:50000],
-                                                         "collection": "auto-" + topic[:40].replace(" ", "-"),
-                                                         "source": {k: v for k, v in meta.items() if v is not None}})
+        doc = {"title": (r.get("title") or key)[:300], "text": text[:50000], "collection": "auto-" + topic[:40].replace(" ", "-"),
+               "source": {k: v for k, v in meta.items() if v is not None}}
+        code, out = api.call("POST", "/api/v1/documents", doc)
         if code == 423:
             return "stopped", 0
         if code in (200, 201, 202):
             seen[key] = 1
             added += 1
+            with open(os.path.join(DATA, "knowledge.jsonl"), "a") as kf:  # durable copy: lets a fresh instance restore what was learned
+                kf.write(json.dumps(doc) + "\n")
         elif code in (400, 413, 422):  # terminal: this item can never be accepted; do not re-POST it every pass
             seen[key] = 1
             skipped += 1
@@ -227,12 +229,37 @@ def self_eval(api: Api, state: dict, topics_path: str) -> None:
             log(f"weak area {suite}: queued study topics {add}")
 
 
+def replay(api: Api, path: str) -> None:
+    """Re-ingest a saved knowledge.jsonl into a fresh Aurora (same gates as live ingestion; duplicates are rejected by dedupe)."""
+    ok = bad = 0
+    try:
+        with open(path) as f:
+            lines = f.read().splitlines()
+    except OSError:
+        log("replay: no saved knowledge")
+        return
+    for ln in lines:
+        try:
+            doc = json.loads(ln)
+        except ValueError:
+            continue
+        code, _ = api.call("POST", "/api/v1/documents", doc)
+        if code in (200, 201, 202):
+            ok += 1
+        else:
+            bad += 1
+        if code in (0, 429) or code >= 500:
+            time.sleep(2)
+    log(f"replay: {ok} restored, {bad} skipped/rejected")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--api", default="http://127.0.0.1:8000")
     ap.add_argument("--creds", default=os.path.join(DATA, "live-credentials"))
     ap.add_argument("--minutes", type=float, default=5.0, help="pause between topics (minimum 1)")
     ap.add_argument("--once", action="store_true")
+    ap.add_argument("--replay", action="store_true", help="restore backend/data/knowledge.jsonl into this Aurora, then exit")
     ap.add_argument("--eval-every", type=int, default=6, help="run one self-eval every N topics (0 = never)")
     a = ap.parse_args()
     host = urllib.parse.urlparse(a.api)
@@ -244,6 +271,10 @@ def main() -> None:
     with open(a.creds) as cf:
         creds = dict(ln.strip().split("=", 1) for ln in cf if "=" in ln)
     api = Api(a.api, creds["email"], creds["password"])
+    if a.replay:
+        api.login()
+        replay(api, os.path.join(DATA, "knowledge.jsonl"))
+        return
     tpath, spath, stop_file = os.path.join(DATA, "learning_topics.json"), os.path.join(DATA, "learning_state.json"), os.path.join(DATA, "learning.stop")
     if not os.path.exists(tpath):
         save_atomic(tpath, DEFAULT_TOPICS)
