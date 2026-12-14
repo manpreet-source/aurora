@@ -172,3 +172,21 @@ secrets pasted in chat need rotation) and `NEXT_STEPS.md`.
 - **Learning loop (`scripts/learning_loop.py`):** the existing learning jobs never contact external sources (`daily.source_scan` is maintenance only). The loop ingests open scholarly metadata + abstracts (OpenAlex, Crossref, PubMed, arXiv) through Aurora's own API; model weights do not change. First cycles: 42 documents stored. Independent review found 12 issues; the medium ones (non-atomic state, wedged topic, wrong errors counter, retry storm, no-op later passes, loopback-only API) are fixed. Not fixed: STOP is checked at ingest, not before the search call (the search endpoint has no STOP gate); titles/authors are not scanned for injection (only abstract text is); Crossref JATS markup stripping unverified.
 - **Not built, by decision:** dark-web/Tor crawling, filter removal, following instructions found in fetched text.
 - **Skills:** 67 vetted skills in `~/.claude/skills-library/directory-skills` (not auto-loaded); `skill-add.py` and the global `skill-finder` skill add more safely.
+
+## Update 2026-12-14 (live demo, self-improvement, persistence), verified on GitHub Actions and through the public URL
+
+### Added
+- `live-demo` workflow: full stack (Postgres+pgvector, Redis, API, web, admin) plus a real CPU model (Ollama `qwen2.5:1.5b-instruct`, registered as a local provider) on a GitHub runner, public through a Cloudflare quick tunnel, fronted by the stable Vercel proxy `aur0ra.vercel.app`. The public smoke (`scripts/smoke.py`) passed against it, and login plus a streamed real-model chat were checked through the Vercel address.
+- Auto-renew: each run starts its successor about 45 minutes before it ends (`workflow_dispatch` with the built-in token) and the successor repoints Vercel. The admin password is a fixed repo secret (`LIVE_ADMIN_PASSWORD`), so it survives renewals. The first renewal had NOT happened yet when this was written.
+- Persistent knowledge: `scripts/learning_loop.py` appends every ingested document to `backend/data/knowledge.jsonl`; the runner snapshots it with the loop state and topics to the single-commit branch `knowledge` every 10 minutes and restores it (`--replay`) at the next start.
+- Self-improvement loop (`learning_loop.py --eval-every N`): every N topics it runs one rotating `*-basic` eval suite through Aurora's own `/eval` API, keeps the score trend in the state file, and queues study topics at the front of the list when a suite scores below 0.6. It measures and grows the knowledge base only; weights and code are never changed.
+- `SMOKE_AGENT_POLL_TRIES` (smoke_live.py): longer waits for the agent workflow and eval run when a real CPU model is configured; the "honest failure" check now means "failed without an invented answer" for real and stub models alike.
+
+### Fixed
+- Runner disk exhaustion when pulling the model (free disk step); provider registration retry; quick-tunnel retry when trycloudflare's API fails; wait for the new tunnel hostname to resolve before the public smoke.
+
+### Limits (unchanged, stated plainly)
+- A runner lives about 6 hours; the live site depends on renewals succeeding. The database is throwaway: only documents (via `knowledge`) come back, not users, chats or tasks.
+- The 1.5B CPU model is slow and weak. "Self-improving" means measuring itself and adding knowledge, not changing model weights.
+- The repository was made public on 2026-12-14 (history scanned: only fake test fixtures matched secret patterns; one committed test report with a local path was untracked). Tokens used for this were pasted in chat and must be revoked.
+

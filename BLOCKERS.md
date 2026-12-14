@@ -1,7 +1,7 @@
 # Aurora Blockers
 
 Verified 2026-11-19, updated 2026-11-20/21 (see `docs/FINAL_IMPLEMENTATION_REPORT.md`, sections headed "Update 2026-11-20" onward). A blocker is something that prevents building or verifying a thing on this machine, or that a human must act on.
-Aurora is **not deployed** and **not production-ready**.
+Aurora runs as a **demo** (GitHub runner + Vercel proxy, see CHANGELOG 2026-12-14) and is **not production-ready**: throwaway database, small CPU model, runner lifetime about 6 hours.
 
 ## A. Human action required (security)
 
@@ -14,6 +14,7 @@ Aurora is **not deployed** and **not production-ready**.
    Rollback of what Aurora added: `DROP SCHEMA aurora CASCADE`. The earlier statement that no remote database was contacted applied only to the first verification pass.
 3. **RLS is not enabled in the running app, and the non-bypass role was not created.** Creating the non-bypass `aurora_app` role on the live database was blocked by the permission
    classifier and has not been approved. A human must approve it before RLS can be turned on there. `AURORA_DATABASE_SYSTEM_URL` (privileged engine for pre-tenant work) exists but was not exercised against the live database.
+4a. **Revoke the GitHub and Vercel tokens that were pasted in chat** (they are also stored as repo secrets `VERCEL_TOKEN` and the GitHub one was used for pushes); create new ones and update the secret.
 4. **OpenRouter chat needs a second human.** An OpenRouter provider is registered and its live test is healthy, but a chat through it needs a second person to approve each high-risk
    external call (the requester cannot self-approve), so that path was never exercised. Setting a spending limit is an operator action.
 
