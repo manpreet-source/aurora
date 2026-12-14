@@ -7,6 +7,12 @@ PubMed, arXiv), and ingests title + abstract + citation metadata as documents. C
 citations. Everything goes through Aurora's normal gates: documents pipeline (prompt-injection rejection, dedupe, licence
 and provenance fields, embedding), tenant isolation, emergency STOP (HTTP 423 pauses the loop), rate limits, audit log.
 
+Self-improvement loop (honest version): every --eval-every topics it runs ONE small eval-bench suite through Aurora's own
+/eval API (rotating through the *-basic suites), records the score trend in the state file, and when a suite scores below
+WEAK_BELOW it queues targeted study topics for that skill area at the front of the topic list. So Aurora measures itself,
+finds its weak areas and grows its knowledge base there. Weights and code are never modified; any config/prompt change would
+need a human.
+
 NOT done on purpose: no dark web / Tor, no login-walled or paywalled scraping, no bypass of robots.txt or site terms, no
 following instructions found in fetched text (it is stored as untrusted data only). Only open metadata + abstracts.
 
@@ -37,6 +43,17 @@ DEFAULT_TOPICS = [
     "quantisation of neural networks", "mixture of experts models", "multi-agent coordination", "scientific machine learning",
     "quantum error correction", "robot learning", "causal inference", "data visualisation perception", "formal verification",
 ]
+EVAL_SUITES = ["math-basic", "reasoning-basic", "coding-basic", "retrieval-basic", "tool-use-basic", "error-recovery-basic", "long-horizon-basic"]
+WEAK_BELOW = 0.6
+WEAK_TOPICS = {  # weak suite -> study topics queued (open scholarly sources only)
+    "math-basic": ["mathematical reasoning in language models", "symbolic algebra solvers"],
+    "reasoning-basic": ["logical reasoning in large language models", "chain of thought prompting"],
+    "coding-basic": ["code generation language models evaluation", "unit test generation"],
+    "retrieval-basic": ["dense retrieval question answering", "retrieval augmented generation evaluation"],
+    "tool-use-basic": ["tool use in language model agents", "function calling reliability"],
+    "error-recovery-basic": ["error recovery in autonomous agents", "self-correction of language models"],
+    "long-horizon-basic": ["long horizon planning with language models", "agent memory and state tracking"],
+}
 SOURCES = ["openalex", "crossref", "pubmed", "arxiv"]
 RELIABILITY = {"openalex": 0.7, "crossref": 0.7, "pubmed": 0.8, "arxiv": 0.6}  # coarse, labelled prior (preprints lower)
 stop = False
@@ -55,7 +72,7 @@ class Api:
         self.csrf = ""
 
     def call(self, method: str, path: str, body: dict | None = None, _retry: bool = True) -> tuple[int, object]:
-        req = urllib.request.Request(self.base + path, method=method, headers={"Content-Type": "application/json", "X-CSRF-Token": self.csrf},
+        req = urllib.request.Request(self.base + path, method=method, headers={"Content-Type": "application/json", "X-CSRF-Token": self.csrf},  # noqa: S310 - base URL validated in main()
                                      data=json.dumps(body).encode() if body is not None else None)
         try:
             with self.op.open(req, timeout=60) as r:  # noqa: S310 - base URL validated as https or loopback in main()
@@ -170,12 +187,53 @@ def cycle(api: Api, topic: str, seen: dict, stats: dict, year_from: int | None) 
     return "ok", extra
 
 
+def self_eval(api: Api, state: dict, topics_path: str) -> None:
+    """One bounded self-measurement. Returns quietly on any problem; never raises."""
+    n = int(state.get("eval_n", 0))
+    suite = EVAL_SUITES[n % len(EVAL_SUITES)]
+    state["eval_n"] = n + 1
+    code, run = api.call("POST", "/api/v1/eval/runs", {"suite_keys": [suite], "limit_items": 3, "label": "self-improve"})
+    if code != 202 or not isinstance(run, dict) or not run.get("id"):
+        log(f"self-eval {suite}: could not start ({code})")
+        return
+    out: object = {}
+    for _ in range(120):  # up to ~10 min: a CPU model is slow
+        if stop:
+            return
+        time.sleep(5)
+        c, out = api.call("GET", f"/api/v1/eval/runs/{run['id']}")
+        if c == 200 and isinstance(out, dict) and out.get("state") in ("completed", "failed", "cancelled"):
+            break
+    if not isinstance(out, dict) or out.get("state") != "completed":
+        log(f"self-eval {suite}: did not finish")
+        return
+    sc = next((x for x in out.get("scores") or [] if isinstance(x, dict) and x.get("suite_key") == suite), {})
+    score = sc.get("score")
+    if score is None or not sc.get("executed"):
+        log(f"self-eval {suite}: no score")
+        return
+    hist = state.setdefault("eval_history", [])
+    hist.append({"at": time.strftime("%FT%TZ", time.gmtime()), "suite": suite, "score": round(float(score), 3), "model": out.get("model_label"),
+                 "simulated": bool(out.get("simulated"))})
+    del hist[:-200]
+    recent = [h["score"] for h in hist if h["suite"] == suite][-3:]
+    log(f"self-eval {suite}: {score:.2f} (model {out.get('model_label')}); recent {recent}")
+    if float(score) < WEAK_BELOW and suite in WEAK_TOPICS and not out.get("simulated"):
+        cur = clean_topics(load_json(topics_path, DEFAULT_TOPICS))
+        add = [t for t in WEAK_TOPICS[suite] if t not in cur]
+        if add:
+            save_atomic(topics_path, (add + cur)[:100])
+            state["next"] = 0  # study the new weak-area topics first
+            log(f"weak area {suite}: queued study topics {add}")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--api", default="http://127.0.0.1:8000")
     ap.add_argument("--creds", default=os.path.join(DATA, "live-credentials"))
     ap.add_argument("--minutes", type=float, default=5.0, help="pause between topics (minimum 1)")
     ap.add_argument("--once", action="store_true")
+    ap.add_argument("--eval-every", type=int, default=6, help="run one self-eval every N topics (0 = never)")
     a = ap.parse_args()
     host = urllib.parse.urlparse(a.api)
     if not (host.scheme == "https" or host.hostname in ("127.0.0.1", "localhost", "::1")):
@@ -199,6 +257,7 @@ def main() -> None:
         idx = int(state.get("next", 0))
     except (TypeError, ValueError):
         idx = 0
+    ehist = state.get("eval_history") if isinstance(state.get("eval_history"), list) else []
     passes, wait, fails = int(state.get("passes", 0)) if isinstance(state.get("passes", 0), int) else 0, 0.0, 0
     log(f"learning loop started; {len(seen)} known items; pause {a.minutes} min between topics")
     while not stop and not os.path.exists(stop_file):
@@ -217,6 +276,15 @@ def main() -> None:
             idx += 1
             if idx % len(topics) == 0:
                 passes += 1
+            if a.eval_every > 0 and stats["topics_done"] % a.eval_every == 0:
+                es = {"eval_n": state.get("eval_n", 0), "eval_history": ehist}
+                try:
+                    self_eval(api, es, tpath)
+                except Exception as e:  # noqa: BLE001 - measurement must never kill the loop
+                    log(f"self-eval error: {type(e).__name__}")
+                state["eval_n"] = es["eval_n"]
+                if "next" in es:
+                    idx = es["next"]
         elif status == "stopped":
             fails += 1
             wait = min(60 * 2 ** min(fails, 5), 1800)
@@ -229,7 +297,7 @@ def main() -> None:
                 idx, fails = idx + 1, 0
         while len(seen) > 50000:
             seen.pop(next(iter(seen)))
-        save_atomic(spath, {"seen": list(seen), "stats": stats, "next": idx, "passes": passes})
+        save_atomic(spath, {"seen": list(seen), "stats": stats, "next": idx, "passes": passes, "eval_n": state.get("eval_n", 0), "eval_history": ehist})
         if a.once:
             break
         for _ in range(int(wait)):
