@@ -112,7 +112,7 @@ def test_numpy_vs_qiskit_aer_crosscheck_and_disagreement_detection() -> None:
     assert r.returncode == 0, f"rc={r.returncode}\n{r.stdout[-2500:]}\n{r.stderr[-1500:]}"
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="GAP (environment): qiskit 2.6.2 / qiskit-aer 0.18.4 on macOS arm64 + CPython "
+@pytest.mark.xfail(sys.platform == "darwin", strict=True, raises=AssertionError, reason="GAP (environment, macOS only; passes on Linux CI): qiskit 2.6.2 / qiskit-aer 0.18.4 on macOS arm64 + CPython "
                    "3.12 segfaults (SIGSEGV) when circuits are built in a third new thread; POST /quantum/providers/crosscheck runs "
                    "in request worker threads, so repeated use can kill the whole API process. Reproduced without Aurora.")
 def test_gap_crosscheck_survives_fresh_request_threads() -> None:
