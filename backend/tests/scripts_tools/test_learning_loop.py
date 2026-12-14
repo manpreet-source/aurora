@@ -6,13 +6,15 @@ import json
 from pathlib import Path
 
 SPEC = importlib.util.spec_from_file_location("learning_loop", Path(__file__).resolve().parents[3] / "scripts" / "learning_loop.py")
+assert SPEC is not None and SPEC.loader is not None
 ll = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(ll)  # type: ignore[union-attr]
+SPEC.loader.exec_module(ll)
 
 
 class FakeApi:
     def __init__(self, score: float, simulated: bool = False) -> None:
-        self.score, self.simulated, self.posted = score, simulated, []
+        self.score, self.simulated = score, simulated
+        self.posted: list[dict] = []
 
     def call(self, method, path, body=None, _retry=True):
         if method == "POST" and path.endswith("/eval/runs"):
