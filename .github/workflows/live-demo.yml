@@ -87,7 +87,10 @@ jobs:
           echo "LIVE_URL=$URL" >> "$GITHUB_ENV"
       - name: Smoke test through the PUBLIC URL
         run: |
-          sleep 10
+          for i in $(seq 1 60); do   # a fresh quick-tunnel hostname can take a while to resolve
+            curl -fsS -m 8 -o /dev/null "$LIVE_URL/api/v1/health/live" && break
+            sleep 5
+          done
           SMOKE_AGENT_POLL_TRIES=1200 AURORA_SEED_EMAIL=admin@example.com AURORA_SEED_PASSWORD="$ADMIN_PW" \
             python3 scripts/smoke.py --api "$LIVE_URL" --web "$LIVE_URL"
       - name: Dump API log on failure
