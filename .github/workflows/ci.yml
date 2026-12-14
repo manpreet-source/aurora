@@ -27,7 +27,14 @@ jobs:
         run: ruff check . && bandit -q -r aurora -c pyproject.toml && mypy aurora
       - name: Dependency audit
         working-directory: backend
-        run: pip install pip-audit && pip-audit --progress-spinner off --skip-editable
+        # orjson 3.13.0 (latest release) has 4 advisories with NO fixed version yet (PYSEC-2026-4403..4406: orjson.dumps/loads
+        # memory-safety bugs). Aurora never imports orjson; it is pulled in by langgraph-sdk (unused HTTP client) and langsmith
+        # (tracing, off unless configured). Ignored ONLY for these ids so any other advisory still fails the build. Re-check on each
+        # orjson release and delete this list as soon as a fixed version exists (see docs/KNOWN_LIMITATIONS.md).
+        run: |
+          pip install pip-audit
+          pip-audit --progress-spinner off --skip-editable \
+            --ignore-vuln PYSEC-2026-4403 --ignore-vuln PYSEC-2026-4404 --ignore-vuln PYSEC-2026-4405 --ignore-vuln PYSEC-2026-4406
       - name: Tests
         working-directory: backend
         run: pytest -q

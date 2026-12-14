@@ -160,3 +160,9 @@ flowchart LR
 - External URLs across `docs/` were not re-fetched in this pass; no web research was performed. Verify before citing. Prices in `COST_AND_INFRASTRUCTURE_PLAN.md` are unverified planning figures.
 - Column lists in `DATABASE_ERD.md` are abridged generated views; the models are authoritative.
 - `docs/CONTRACT.md` and `docs/GAP_ANALYSIS.md` are owned by other roles and may lag the code (for example GAP_ANALYSIS still describes several Phase 2-9 modules as not started); the code and `docs/INTELLIGENCE_MODULES.md` are current as of this reconciliation.
+
+## Dependency advisory accepted for now: orjson 3.13.0 (2026-12-14, approved by the user)
+`pip-audit` reports PYSEC-2026-4403..4406 (heap buffer overflow / use-after-free / hash-collision bugs in `orjson.dumps/loads`) and the latest
+release (3.13.0) has no fixed version. Aurora code never imports orjson; it is installed only as a dependency of `langgraph-sdk` (an HTTP client
+Aurora does not use) and `langsmith` (tracing, inactive unless configured). CI ignores exactly these four ids; every other advisory still fails the
+build. Remove the ignore as soon as orjson publishes a fix and bump the lock file.
