@@ -123,7 +123,8 @@ def run(api: Api, make_api: Callable[[], Api], check: Check, skip: Callable[[str
         check("eval run accepted", s == 202 and bool(eid), f"{s} {_s(er)}")
         if eid:
             e = _poll(lambda: _get(api, f"/eval/runs/{eid}"),
-                      lambda v: isinstance(v, dict) and v.get("state") in ("completed", "failed", "cancelled"), tries=120)
+                      lambda v: isinstance(v, dict) and v.get("state") in ("completed", "failed", "cancelled"),
+                      tries=int(os.environ.get("SMOKE_AGENT_POLL_TRIES", "120")))
             ok = isinstance(e, dict) and e.get("state") == "completed"
             check("eval run completes", ok, f"suite={suite['key']} state={e.get('state') if isinstance(e, dict) else e} "
                   f"simulated={e.get('simulated') if isinstance(e, dict) else None} "
