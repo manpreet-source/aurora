@@ -89,10 +89,17 @@ jobs:
             nohup ./cloudflared tunnel --no-autoupdate --url http://127.0.0.1:3000 > tunnel.log 2>&1 &
             for i in $(seq 1 25); do
               URL=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' tunnel.log | grep -v '^https://api\.' | head -1 || true)
-              [ -n "$URL" ] && break 2
+              [ -n "$URL" ] && break
               pgrep cloudflared >/dev/null || break   # it exited (quick-tunnel API hiccup): retry
               sleep 2
             done
+            if [ -n "$URL" ]; then   # a URL is only good once its hostname resolves AND answers; otherwise take a new tunnel
+              for j in $(seq 1 24); do
+                curl -fsS -m 5 -o /dev/null "$URL/api/v1/health/live" 2>/dev/null && break 2
+                sleep 5
+              done
+              echo "tunnel attempt $attempt: $URL never became reachable"; URL=""
+            fi
             echo "tunnel attempt $attempt failed: $(tail -2 tunnel.log | cut -c1-200)"; sleep 8
           done
           [ -n "$URL" ] || { cat tunnel.log; exit 1; }

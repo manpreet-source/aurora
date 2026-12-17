@@ -1,0 +1,26 @@
+name: live-watchdog
+# Keeps the live demo up: every 30 minutes, if the public address does not answer and no live-demo run was started in the last
+# 25 minutes, start one. Covers a broken renewal chain (e.g. a tunnel that never resolved). Costs nothing while the site is up.
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+permissions:
+  actions: write
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Restart the demo if it is down
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if curl -fsS -m 15 -o /dev/null https://aur0ra.vercel.app/api/v1/health/live; then echo "site is up"; exit 0; fi
+          RECENT=$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/workflows/live-demo.yml/runs?per_page=5" \
+            | python3 -c "import sys,json,datetime as d; n=d.datetime.now(d.timezone.utc); print(sum(1 for r in json.load(sys.stdin)['workflow_runs'] if (n-d.datetime.fromisoformat(r['created_at'].replace('Z','+00:00'))).total_seconds()<1500 or (r['status']=='in_progress' and (n-d.datetime.fromisoformat(r['created_at'].replace('Z','+00:00'))).total_seconds()<1800)))")
+          [ "$RECENT" = "0" ] || { echo "a run was started recently; waiting"; exit 0; }
+          curl -fsS -o /dev/null -w "start live-demo: HTTP %{http_code}\n" -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/workflows/live-demo.yml/dispatches" -d '{"ref":"main","inputs":{"minutes":"320"}}'
