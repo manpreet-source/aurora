@@ -28,3 +28,12 @@ def test_separate_system_engine_serves_auth_flow(tmp_path: Path) -> None:
         assert r.status_code == 200
         assert c.get("/api/v1/auth/me").status_code == 200  # token resolution (system) + tenant read (app engine)
         assert c.post("/api/v1/auth/login", json={"email": body["email"], "password": "wrong-password-1"}).status_code == 401
+
+
+def test_hosted_postgres_urls_use_the_installed_driver() -> None:
+    from aurora.config import Settings
+
+    assert Settings(database_url="postgres://u:p@h:5432/d").database_url == "postgresql+psycopg://u:p@h:5432/d"
+    assert Settings(database_url="postgresql://u:p@h/d").database_url == "postgresql+psycopg://u:p@h/d"
+    assert Settings(database_url="postgresql+psycopg://u:p@h/d").database_url == "postgresql+psycopg://u:p@h/d"
+    assert Settings(database_url="sqlite:///x.db").database_url == "sqlite:///x.db"

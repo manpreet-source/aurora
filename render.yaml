@@ -1,0 +1,59 @@
+# Render Blueprint: API (Docker) + web (Docker) + Postgres. Create it with "New > Blueprint" and pick this repo.
+# The earlier failure "Running build command '0' ... command not found" came from a manually created native service whose build
+# command was the literal 0. These services use the Dockerfiles, so there is no build command to get wrong.
+# Free plan limits (be aware): services sleep after ~15 min idle, free Postgres expires after 30 days, no GPU and no local model
+# (chat uses the labelled local-fallback until you register a real provider in Providers).
+databases:
+  - name: aurora-db
+    plan: free
+    databaseName: aurora
+    user: aurora
+
+services:
+  - type: web
+    name: aurora-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/v1/health/live
+    envVars:
+      - key: PORT
+        value: "8000"
+      - key: AURORA_ENV
+        value: prod
+      - key: AURORA_COOKIE_SECURE
+        value: "true"
+      - key: AURORA_ALLOW_REGISTRATION
+        value: "false"
+      - key: AURORA_AUTO_CREATE_TABLES
+        value: "false"
+      - key: AURORA_LOG_JSON
+        value: "true"
+      - key: AURORA_SECRET_KEY
+        generateValue: true
+      - key: AURORA_DATABASE_URL
+        fromDatabase:
+          name: aurora-db
+          property: connectionString
+      - key: AURORA_BOOTSTRAP_ADMIN_EMAIL
+        value: admin@example.com
+      - key: AURORA_BOOTSTRAP_ADMIN_NAME
+        value: Aurora Admin
+      - key: AURORA_BOOTSTRAP_ADMIN_TENANT
+        value: Aurora
+      - key: AURORA_BOOTSTRAP_ADMIN_PASSWORD
+        sync: false   # you type it in the Render dashboard when the blueprint is created (never committed)
+
+  - type: web
+    name: aurora-web
+    runtime: docker
+    plan: free
+    dockerfilePath: ./apps/web/Dockerfile
+    dockerContext: ./apps/web
+    healthCheckPath: /login
+    envVars:
+      # Baked into the Next.js rewrites at build time (Dockerfile ARG). Must be the public URL of aurora-api; if Render gave the
+      # API a different hostname (name taken), change this value and redeploy aurora-web.
+      - key: AURORA_API_ORIGIN
+        value: https://aurora-api.onrender.com

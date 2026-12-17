@@ -114,3 +114,13 @@ Controls and gaps: `docs/SECURITY_AND_SAFETY.md`, `docs/THREAT_MODEL.md`. Operat
 - Every Phase 2-9 capability is limited as in `docs/INTELLIGENCE_MODULES.md`; the subprocess sandbox is not a security boundary.
 - Saving memory does not change model weights; the only training is a numpy demonstration.
 - Scheduler workflows that reference unregistered task kinds report unavailable (`learning.source_scan` and `learning.report` are registered).
+
+## Render (Blueprint) - added 2026-12-17, NOT yet verified on Render
+`render.yaml` defines `aurora-api` (Docker, `backend/Dockerfile`, repo-root context), `aurora-web` (Docker, `apps/web`) and `aurora-db` (free Postgres).
+Use **New > Blueprint** and select the repo; do not create the services by hand. A hand-made native service with Build Command `0` fails with
+`bash: 0: command not found`. Steps: (1) type a strong `AURORA_BOOTSTRAP_ADMIN_PASSWORD` when prompted; (2) after the API is live, check that its
+URL is `https://aurora-api.onrender.com` - if Render picked another hostname, set `AURORA_API_ORIGIN` on `aurora-web` to it and redeploy (the origin is
+baked into the web build). Assumptions that were not tested: the API container binding port 8000 via `PORT=8000`, pgvector being creatable by the
+database user during `alembic upgrade head`, and Render passing `AURORA_API_ORIGIN` as a Docker build arg. Free plan: services sleep when idle, the free
+database expires after 30 days, and there is no local model (chat uses the labelled fallback until a real provider is registered).
+`AURORA_DATABASE_URL` may now be `postgres://` or `postgresql://` (rewritten to the psycopg driver).

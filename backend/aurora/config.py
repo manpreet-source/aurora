@@ -7,7 +7,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, SecretStr, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 log = logging.getLogger("aurora.config")
@@ -108,6 +108,15 @@ class Settings(BaseSettings):
     password_reset_ttl_minutes: int = 30
     webhook_allow_private_hosts: bool = False  # tests only: SSRF guard blocks loopback/private/link-local by default
     live_tests: bool = False  # AURORA_LIVE_TESTS=1 enables OPTIONAL live smoke tests (skipped by default)
+
+    @field_validator("database_url")
+    @classmethod
+    def _driver(cls, v: str) -> str:
+        """Hosting providers hand out `postgres://` / `postgresql://` URLs; the installed driver is psycopg (v3)."""
+        for plain in ("postgres://", "postgresql://"):
+            if v.startswith(plain):
+                return "postgresql+psycopg://" + v[len(plain):]
+        return v
 
     @model_validator(mode="after")
     def _check(self) -> Settings:
